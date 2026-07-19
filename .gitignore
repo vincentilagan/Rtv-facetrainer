@@ -1,0 +1,31 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.bak
+app/settings.json
+
+# Private harvested identity data and generated models must never be committed.
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+*.rtv
+*.pt
+*.pth
+*.onnx
+*.npz
+passes_v3_albedo/
+
+# Source videos/images and local diagnostics.
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.jpg
+*.jpeg
+*.webp
+test/
+screenrecord/

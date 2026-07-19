@@ -1,0 +1,43 @@
+RTV-Swapper
+Copyright (c) 2026 Vincent Ilagan, Rich Talent Vision - RTV Software Development.
+
+This software includes third-party components under their own licences.
+
+================================================================================
+MediaPipe - face landmark measurement
+    Copyright: Google LLC
+    Source: https://github.com/google-ai-edge/mediapipe
+    Licence: Apache License 2.0
+    The bundled face_landmarker.task asset is used for landmark measurement.
+
+================================================================================
+OpenCV - image processing and video I/O
+    Copyright: OpenCV team
+    Source: https://github.com/opencv/opencv
+    Licence: Apache License 2.0
+
+================================================================================
+PyTorch - training
+    Copyright: Meta Platforms, Inc. and affiliates
+    Source: https://github.com/pytorch/pytorch
+    Licence: BSD-3-Clause
+
+================================================================================
+NumPy
+    Source: https://github.com/numpy/numpy
+    Licence: BSD-3-Clause
+
+================================================================================
+Pillow
+    Source: https://github.com/python-pillow/Pillow
+    Licence: HPND-style licence
+
+================================================================================
+Rich Talent Vision assets
+    The trainer code, anatomy maps, colour pipeline, harvested facesets,
+    checkpoints, and character .rtv files are Rich Talent Vision material.
+    Private facesets, checkpoints, and .rtv files are not included in Git.
+
+================================================================================
+NOT INCLUDED
+    InsightFace models and ONNX Runtime are not part of this trainer branch.

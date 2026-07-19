@@ -1,0 +1,73 @@
+RTV-FaceTraining installation commands for Linux and BSD
+=========================================================
+
+The graphical app requires Python 3.10+, Tkinter, OpenCV, and PyTorch.
+Run the commands for your operating system from a terminal.
+
+
+DEBIAN / UBUNTU
+---------------
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip python3-tk ffmpeg git
+git clone https://github.com/vincentilagan/Rtv-facetrainer.git
+cd Rtv-facetrainer
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -r requirements.txt
+if command -v nvidia-smi >/dev/null 2>&1; then python -m pip install torch --index-url https://download.pytorch.org/whl/cu128; else python -m pip install torch; fi
+mkdir -p data models
+python app/rtv_app.py
+
+
+FEDORA
+------
+sudo dnf install -y python3 python3-pip python3-tkinter ffmpeg git
+git clone https://github.com/vincentilagan/Rtv-facetrainer.git
+cd Rtv-facetrainer
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -r requirements.txt
+if command -v nvidia-smi >/dev/null 2>&1; then python -m pip install torch --index-url https://download.pytorch.org/whl/cu128; else python -m pip install torch; fi
+mkdir -p data models
+python app/rtv_app.py
+
+
+ARCH LINUX
+----------
+sudo pacman -S --needed python python-pip tk ffmpeg git
+git clone https://github.com/vincentilagan/Rtv-facetrainer.git
+cd Rtv-facetrainer
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -r requirements.txt
+if command -v nvidia-smi >/dev/null 2>&1; then python -m pip install torch --index-url https://download.pytorch.org/whl/cu128; else python -m pip install torch; fi
+mkdir -p data models
+python app/rtv_app.py
+
+
+FREEBSD (CPU; package names can vary by FreeBSD release)
+-------------------------------------------------------
+sudo pkg install -y python311 py311-tkinter git ffmpeg
+git clone https://github.com/vincentilagan/Rtv-facetrainer.git
+cd Rtv-facetrainer
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install -r requirements.txt
+python -m pip install torch
+mkdir -p data models
+python app/rtv_app.py
+
+MediaPipe and PyTorch do not publish wheels for every BSD/Python combination.
+If pip reports that no compatible distribution exists, use your BSD package
+repository or build that dependency from source. NVIDIA CUDA setup is supported
+by the Linux instructions; the BSD instructions above are CPU-oriented.
+
+
+OPTIONAL MULTIPLE-PEOPLE SEPARATION
+-----------------------------------
+Activate the environment, then install:
+python -m pip install dlib face-recognition-models
