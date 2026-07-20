@@ -51,6 +51,12 @@ if errorlevel 1 goto failed
 if not exist "data" mkdir "data"
 if not exist "models" mkdir "models"
 
+if not exist "models\face_landmarker.task" (
+    echo Downloading the MediaPipe face landmarker model...
+    call "%PY%" -c "from urllib.request import urlretrieve; urlretrieve('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task', r'models\face_landmarker.task')"
+    if errorlevel 1 goto failed
+)
+
 echo Checking trainer files...
 call "%PY%" -m py_compile ^
  "app\rtv_app.py" ^

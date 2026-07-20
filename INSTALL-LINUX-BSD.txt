@@ -1,14 +1,14 @@
 RTV-FaceTraining installation commands for Linux and BSD
 =========================================================
 
-The graphical app requires Python 3.10+, Tkinter, OpenCV, and PyTorch.
+The graphical app requires Python 3.10+, PyQt6, OpenCV, and PyTorch.
 Run the commands for your operating system from a terminal.
 
 
 DEBIAN / UBUNTU
 ---------------
 sudo apt update
-sudo apt install -y python3 python3-venv python3-pip python3-tk ffmpeg git
+sudo apt install -y python3 python3-venv python3-pip ffmpeg git
 git clone https://github.com/vincentilagan/Rtv-facetrainer.git
 cd Rtv-facetrainer
 python3 -m venv .venv
@@ -17,12 +17,13 @@ python -m pip install --upgrade pip setuptools wheel
 python -m pip install -r requirements.txt
 if command -v nvidia-smi >/dev/null 2>&1; then python -m pip install torch --index-url https://download.pytorch.org/whl/cu128; else python -m pip install torch; fi
 mkdir -p data models
+test -f models/face_landmarker.task || python -c "from urllib.request import urlretrieve; urlretrieve('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task', 'models/face_landmarker.task')"
 python app/rtv_app.py
 
 
 FEDORA
 ------
-sudo dnf install -y python3 python3-pip python3-tkinter ffmpeg git
+sudo dnf install -y python3 python3-pip ffmpeg git
 git clone https://github.com/vincentilagan/Rtv-facetrainer.git
 cd Rtv-facetrainer
 python3 -m venv .venv
@@ -31,12 +32,13 @@ python -m pip install --upgrade pip setuptools wheel
 python -m pip install -r requirements.txt
 if command -v nvidia-smi >/dev/null 2>&1; then python -m pip install torch --index-url https://download.pytorch.org/whl/cu128; else python -m pip install torch; fi
 mkdir -p data models
+test -f models/face_landmarker.task || python -c "from urllib.request import urlretrieve; urlretrieve('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task', 'models/face_landmarker.task')"
 python app/rtv_app.py
 
 
 ARCH LINUX
 ----------
-sudo pacman -S --needed python python-pip tk ffmpeg git
+sudo pacman -S --needed python python-pip ffmpeg git
 git clone https://github.com/vincentilagan/Rtv-facetrainer.git
 cd Rtv-facetrainer
 python -m venv .venv
@@ -45,12 +47,13 @@ python -m pip install --upgrade pip setuptools wheel
 python -m pip install -r requirements.txt
 if command -v nvidia-smi >/dev/null 2>&1; then python -m pip install torch --index-url https://download.pytorch.org/whl/cu128; else python -m pip install torch; fi
 mkdir -p data models
+test -f models/face_landmarker.task || python -c "from urllib.request import urlretrieve; urlretrieve('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task', 'models/face_landmarker.task')"
 python app/rtv_app.py
 
 
 FREEBSD (CPU; package names can vary by FreeBSD release)
 -------------------------------------------------------
-sudo pkg install -y python311 py311-tkinter git ffmpeg
+sudo pkg install -y python311 git ffmpeg
 git clone https://github.com/vincentilagan/Rtv-facetrainer.git
 cd Rtv-facetrainer
 python3.11 -m venv .venv
@@ -59,6 +62,7 @@ python -m pip install --upgrade pip setuptools wheel
 python -m pip install -r requirements.txt
 python -m pip install torch
 mkdir -p data models
+test -f models/face_landmarker.task || python -c "from urllib.request import urlretrieve; urlretrieve('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task', 'models/face_landmarker.task')"
 python app/rtv_app.py
 
 MediaPipe and PyTorch do not publish wheels for every BSD/Python combination.

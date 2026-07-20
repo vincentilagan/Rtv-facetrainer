@@ -272,8 +272,12 @@ class App(QMainWindow):
         scroll.setObjectName("leftScroll")
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(395)
         content = QWidget()
         content.setObjectName("leftContent")
+        content.setMinimumWidth(0)
+        content.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         stack = QVBoxLayout(content)
         stack.setContentsMargins(8, 8, 18, 18)
         stack.setSpacing(14)
@@ -469,6 +473,7 @@ class App(QMainWindow):
 
     def _line(self, var: Value):
         edit = QLineEdit()
+        edit.setMinimumWidth(0)
         var.bind(edit)
         return edit
 
