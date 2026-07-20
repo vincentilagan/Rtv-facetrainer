@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QIcon, QPixmap
+from PyQt6.QtGui import QColor, QFont, QIcon, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QMainWindow,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -151,6 +152,21 @@ class ChoiceBox(QComboBox):
         if state is not None:
             self.setEnabled(state not in ("disabled", False))
 
+    def showPopup(self):
+        palette = self.view().palette()
+        palette.setColor(QPalette.ColorRole.Base, QColor("#101a28"))
+        palette.setColor(QPalette.ColorRole.Window, QColor("#101a28"))
+        palette.setColor(QPalette.ColorRole.Text, QColor(INK))
+        palette.setColor(QPalette.ColorRole.Highlight, QColor(ACCENT))
+        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#06121d"))
+        self.view().setPalette(palette)
+        self.view().viewport().setAutoFillBackground(True)
+        popup = self.view().window()
+        popup.setPalette(palette)
+        popup.setAutoFillBackground(True)
+        popup.setStyleSheet("background-color:#101a28; border:1px solid #31546c;")
+        super().showPopup()
+
 
 def add_shadow(widget: QWidget, blur: int = 28, y: int = 8, alpha: int = 115):
     shadow = QGraphicsDropShadowEffect(widget)
@@ -190,6 +206,9 @@ class App(QMainWindow):
         self._stop_file: Path | None = None
         self._graceful_stop = False
         self._stop_pending = False
+        self._harvest_video_index = 0
+        self._harvest_video_count = 1
+        self._training_total_steps = 1
 
         saved = {}
         if SETTINGS.exists():
@@ -354,6 +373,9 @@ class App(QMainWindow):
         actions.addWidget(self.stop_btn)
         layout.addLayout(actions)
 
+        self.harvest_progress = self._progress_bar("Harvest ready")
+        layout.addWidget(self.harvest_progress)
+
         stats = QHBoxLayout()
         self.kept_lbl = self._status("kept 0", OK, True)
         self.rej_lbl = self._status("rejected 0", WARN)
@@ -408,6 +430,9 @@ class App(QMainWindow):
         actions.addWidget(self.train_go, 1)
         actions.addWidget(self.train_stop)
         layout.addLayout(actions)
+
+        self.train_progress = self._progress_bar("Training ready")
+        layout.addWidget(self.train_progress)
 
         stats = QHBoxLayout()
         self.ep_lbl = self._status("epoch 0", INK, True)
@@ -470,6 +495,33 @@ class App(QMainWindow):
             f"color:{colour}; background:transparent; font-weight:{700 if bold else 500};"
         )
         return label
+
+    def _progress_bar(self, phase):
+        bar = QProgressBar()
+        bar.setObjectName("glowProgress")
+        bar.setRange(0, 100)
+        bar.setValue(0)
+        bar.setTextVisible(True)
+        bar.setFormat(f"{phase}  %p%")
+        bar.setMinimumHeight(22)
+        glow = QGraphicsDropShadowEffect(bar)
+        glow.setBlurRadius(18)
+        glow.setOffset(0, 0)
+        glow.setColor(QColor(75, 220, 255, 145))
+        bar.setGraphicsEffect(glow)
+        return bar
+
+    @staticmethod
+    def _set_progress(bar, value=None, phase=None, busy=False):
+        if busy:
+            bar.setRange(0, 0)
+            bar.setFormat(phase or "Working")
+            return
+        if bar.minimum() == 0 and bar.maximum() == 0:
+            bar.setRange(0, 100)
+        if value is not None:
+            bar.setValue(max(0, min(100, int(round(value)))))
+        bar.setFormat(f"{phase or 'Progress'}  %p%")
 
     def _line(self, var: Value):
         edit = QLineEdit()
@@ -587,6 +639,34 @@ class App(QMainWindow):
                                border: 1px solid #60788e; background: #08101a; }}
         QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
         QComboBox::drop-down {{ border: 0; width: 24px; }}
+        QComboBox QAbstractItemView {{
+            color: {INK};
+            background-color: #101a28;
+            border: 1px solid rgba(102, 217, 255, 105);
+            selection-color: #06121d;
+            selection-background-color: {ACCENT};
+            outline: 0;
+            padding: 5px;
+        }}
+        QComboBox QAbstractItemView::item {{ min-height: 27px; padding: 4px 8px; }}
+        QMessageBox {{ background-color: #111b29; }}
+        QMessageBox QLabel {{ color: {INK}; background: transparent; min-width: 250px; }}
+        QMessageBox QPushButton {{ min-width: 76px; color: {INK}; background: #26384c; }}
+        QProgressBar#glowProgress {{
+            color: #eaffff;
+            background: rgba(3, 9, 16, 210);
+            border: 1px solid rgba(102, 217, 255, 90);
+            border-radius: 8px;
+            text-align: center;
+            font-size: 11px;
+            font-weight: 750;
+            padding: 1px;
+        }}
+        QProgressBar#glowProgress::chunk {{
+            background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                        stop:0 #42e8b4, stop:0.52 #55d8ff, stop:1 #8878ff);
+            border-radius: 7px;
+        }}
         QSplitter::handle {{ background: transparent; }}
         QScrollBar:vertical {{ background: transparent; width: 9px; margin: 2px; }}
         QScrollBar::handle:vertical {{ background: rgba(116, 151, 180, 85); border-radius: 4px; min-height: 28px; }}
@@ -854,6 +934,9 @@ class App(QMainWindow):
             command.append("--resume")
         self._clear_log()
         self._write(f"harvesting {name}\n")
+        self._harvest_video_index = 0
+        self._harvest_video_count = 1
+        self._set_progress(self.harvest_progress, 0, "Harvest")
         self._empty("Scanning…")
         self.go.setEnabled(False)
         self.stop_btn.setEnabled(True)
@@ -950,6 +1033,8 @@ class App(QMainWindow):
                 self._stop_file.parent.mkdir(parents=True, exist_ok=True)
                 self._stop_file.unlink(missing_ok=True)
         self._write(" ".join(command) + "\n")
+        self._training_total_steps = 1
+        self._set_progress(self.train_progress, 0, "Starting training")
         self._empty("Starting…")
         self.train_go.setEnabled(False)
         self.train_stop.setEnabled(True)
@@ -1092,26 +1177,35 @@ class App(QMainWindow):
         if kind == "stop_requested":
             self._write(event.get("message", "Stop received. Exporting .rtv…"))
             self._empty("Saving a valid .rtv…")
+            self._set_progress(self.train_progress, phase="Exporting safe .rtv", busy=True)
             return
         if kind == "prepare_start":
             self._empty("Preparing lighting-neutral skin materials…")
             self._write("preparing the harvested skin materials before epoch 0...")
+            self._set_progress(self.train_progress, phase="Preparing skin materials", busy=True)
             return
         if kind == "passes_start":
             self._empty(f"Building material passes: 0 / {event.get('missing', '?')}")
             self._write(f"building {event.get('missing', '?')} missing material passes...")
+            self._set_progress(self.train_progress, 0, "Material passes")
             return
         if kind == "passes_progress":
             done, total = event.get("done", 0), event.get("of", "?")
             self._empty(f"Building material passes: {done} / {total}")
             self._write(f"  material passes {done}/{total}")
+            if isinstance(total, (int, float)) and total:
+                self._set_progress(self.train_progress, done * 100 / total, "Material passes")
             return
         if kind == "fuse_start":
             self._empty(f"Fusing clean skin references: 0 / {event.get('candidates', '?')}")
             self._write("selecting and fusing clean neutral skin references...")
+            self._set_progress(self.train_progress, 0, "Fusing skin references")
             return
         if kind == "fuse_progress":
-            self._empty(f"Fusing clean skin references: {event.get('done', 0)} / {event.get('of', '?')}")
+            done, total = event.get("done", 0), event.get("of", "?")
+            self._empty(f"Fusing clean skin references: {done} / {total}")
+            if isinstance(total, (int, float)) and total:
+                self._set_progress(self.train_progress, done * 100 / total, "Fusing skin references")
             return
         if kind == "fuse_ready":
             self._write(f"  neutral reference ready from {event.get('references', '?')} clean views")
@@ -1119,9 +1213,13 @@ class App(QMainWindow):
         if kind == "bank_start":
             self._empty(f"Building pose bank: 0 / {event.get('candidates', '?')}")
             self._write(f"building pose bank from {event.get('candidates', '?')} sampled crops...")
+            self._set_progress(self.train_progress, 0, "Building pose bank")
             return
         if kind == "bank_progress":
-            self._empty(f"Building pose bank: {event.get('done', 0)} / {event.get('of', '?')}")
+            done, total = event.get("done", 0), event.get("of", "?")
+            self._empty(f"Building pose bank: {done} / {total}")
+            if isinstance(total, (int, float)) and total:
+                self._set_progress(self.train_progress, done * 100 / total, "Building pose bank")
             return
         if kind == "bank_ready":
             self._write(f"  pose bank ready: {event.get('views', '?')} views")
@@ -1178,6 +1276,11 @@ class App(QMainWindow):
         elif kind == "step":
             self.ep_lbl.config(text=f"epoch {event['epoch']}")
             self.step_lbl.config(text=f"step {event['step']}   {event['mins']} min")
+            self._set_progress(
+                self.train_progress,
+                event.get("step", 0) * 100 / max(1, self._training_total_steps),
+                f"Training epoch {event['epoch']} / {self.t_epochs.get()}",
+            )
             if "moved" in event and "id_acc" in event:
                 self._identity(event["moved"], event["id_acc"], event["step"])
                 detail = (
@@ -1197,14 +1300,23 @@ class App(QMainWindow):
             self._write(f"  epoch {event['epoch']} saved")
         elif kind == "finish" and "epochs" in event:
             self._write("\n" + event.get("message", f"training done: {event['out']}"))
+            self._set_progress(self.train_progress, 100, "Training complete")
         elif kind == "saved":
             self._write(f"checkpoint exported at step {event.get('step')}: {event.get('path')}")
         elif kind == "start" and "name" in event:
+            crops = max(1, int(event.get("crops", 1)))
+            batch = max(1, int(event.get("batch", 1)))
+            epochs = max(1, int(self.t_epochs.get()))
+            self._training_total_steps = ((crops + batch - 1) // batch) * epochs
+            self._set_progress(self.train_progress, 0, "Training")
             self._write(
                 f"training character {event['name']}: {event['crops']} crops, "
                 f"{event['size']}px, batch {event['batch']} on {event['device']}\n"
             )
         elif kind == "start":
+            self._harvest_video_count = max(1, int(event.get("todo", event.get("videos", 1)) or 1))
+            self._harvest_video_index = 0
+            self._set_progress(self.harvest_progress, 0, "Harvest")
             self._write(
                 f"{event.get('character', event.get('name', 'harvest'))}: "
                 f"{event.get('todo', '?')} of {event.get('videos', '?')} videos to do"
@@ -1223,6 +1335,8 @@ class App(QMainWindow):
         elif kind == "reconciled":
             self._write("\n" + event["message"] + "\n")
         elif kind == "video":
+            self._harvest_video_index = max(1, int(event.get("index", 1)))
+            self._harvest_video_count = max(1, int(event.get("of", self._harvest_video_count)))
             self.vid_lbl.config(
                 text=f"video {event['index']}/{event['of']}  {event['name']}  "
                 f"({event['fps']}fps, every {event['stride']} frames)"
@@ -1231,16 +1345,34 @@ class App(QMainWindow):
             self.kept_lbl.config(text=f"kept {event['kept']}")
             self.rej_lbl.config(text=f"rejected {event['rejected']}")
             self._tracking(event.get("tracking_rate", 0.0), event.get("bad_tracking", 0))
+            frame = max(0, int(event.get("frame", 0)))
+            frame_total = max(1, int(event.get("of", 1)))
+            overall = (
+                max(0, self._harvest_video_index - 1) + min(1.0, frame / frame_total)
+            ) / max(1, self._harvest_video_count)
+            self._set_progress(
+                self.harvest_progress,
+                overall * 100,
+                f"Harvest video {self._harvest_video_index}/{self._harvest_video_count}",
+            )
         elif kind == "preview":
             self._show(Path(event["path"]))
         elif kind == "video_done":
             self._write(f"  {event['name']}: +{event['kept']}  (total {event['total']})")
+            self._set_progress(
+                self.harvest_progress,
+                self._harvest_video_index * 100 / max(1, self._harvest_video_count),
+                f"Harvest video {self._harvest_video_index}/{self._harvest_video_count}",
+            )
         elif kind == "finish":
             self._write("\n" + event.get("message", "done"))
+            self._set_progress(self.harvest_progress, 100, "Harvest complete")
             if "breakdown" in event:
                 self._write("  " + json.dumps(event["breakdown"]))
         elif kind == "error":
             self._write("ERROR: " + event.get("message", ""))
+            target = self.train_progress if self.active_btn is self.train_go else self.harvest_progress
+            self._set_progress(target, target.value(), "Error")
 
     def closeEvent(self, event):
         self._save()
