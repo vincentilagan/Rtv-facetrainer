@@ -2,6 +2,7 @@ opencv-python>=4.10
 numpy>=2.0
 mediapipe>=0.10
 Pillow>=10.0
+PyQt6>=6.7
 
 # PyTorch is installed separately so Windows/Linux can choose CUDA or CPU.
 # Optional multi-person separation:

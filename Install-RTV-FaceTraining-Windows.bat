@@ -31,6 +31,9 @@ if errorlevel 1 goto failed
 call "%PY%" -m pip install -r "requirements.txt"
 if errorlevel 1 goto failed
 
+call "%PY%" -c "from PyQt6.QtWidgets import QApplication; print('PyQt6 interface ready')"
+if errorlevel 1 goto failed
+
 where nvidia-smi >nul 2>nul
 if not errorlevel 1 (
     echo NVIDIA GPU detected. Installing CUDA PyTorch...

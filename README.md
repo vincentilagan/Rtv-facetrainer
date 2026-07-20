@@ -20,7 +20,7 @@ This repository contains the **trainer only**. It does not include harvested fac
 2. Double-click `Install-RTV-FaceTraining-Windows.bat`.
 3. After installation, use `RTV-FaceTraining.bat` to launch the app.
 
-The installer creates a local `.venv`, installs the requirements, selects CUDA PyTorch when an NVIDIA GPU is detected, validates the Python files, and starts the trainer.
+The installer creates a local `.venv`, installs the requirements, selects CUDA PyTorch when an NVIDIA GPU is detected, validates the Python files, and starts the trainer. The modern glass interface uses PyQt6 and does not require Tkinter.
 
 ## Linux and BSD
 
