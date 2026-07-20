@@ -187,6 +187,9 @@ class App(QMainWindow):
         self._preview_seen = None
         self.active_btn = None
         self._pending_character = None
+        self._stop_file: Path | None = None
+        self._graceful_stop = False
+        self._stop_pending = False
 
         saved = {}
         if SETTINGS.exists():
@@ -396,7 +399,7 @@ class App(QMainWindow):
 
         actions = QHBoxLayout()
         self.train_go = self._button("Train Character (.rtv)", self.train_character, primary=True)
-        self.train_stop = self._button("Stop", self.stop, danger=True)
+        self.train_stop = self._button("Stop & Export .rtv", self.stop, danger=True)
         self.train_stop.setEnabled(False)
         actions.addWidget(self.train_go, 1)
         actions.addWidget(self.train_stop)
@@ -743,6 +746,8 @@ class App(QMainWindow):
         self._empty("Recognising faces…")
         self.go.setEnabled(False)
         self.stop_btn.setEnabled(True)
+        self._graceful_stop = False
+        self._stop_file = None
         threading.Thread(target=self._run, args=(command,), daemon=True).start()
 
     # ---- pickers -------------------------------------------------------
@@ -849,6 +854,8 @@ class App(QMainWindow):
         self.stop_btn.setEnabled(True)
         self._preview_seen = None
         self.active_btn = self.go
+        self._graceful_stop = False
+        self._stop_file = None
         threading.Thread(target=self._run, args=(command,), daemon=True).start()
 
     def train_character(self):
@@ -869,6 +876,8 @@ class App(QMainWindow):
         self._save()
         rtv_dir = self.rtv_out.get().strip() or str(BASE_DIR / "Model")
         trainer = "train_char_passes.py" if self.pass_trainer.get() else "train_char.py"
+        stop_file = ROOT / "models" / f".{name}.{os.getpid()}.stop-request"
+        self._stop_file = stop_file
         command = [
             str(PY),
             str(ENGINE / trainer),
@@ -888,6 +897,8 @@ class App(QMainWindow):
             "100",
             "--device",
             "cuda" if self.device.get() == "GPU" else "cpu",
+            "--stop-file",
+            str(stop_file),
         ]
         self._clear_log()
         mode = "lighting-neutral material v3" if self.pass_trainer.get() else "standard"
@@ -927,6 +938,12 @@ class App(QMainWindow):
         self._launch_train(command)
 
     def _launch_train(self, command):
+        if "--stop-file" in command:
+            self._graceful_stop = True
+            self._stop_pending = False
+            if self._stop_file:
+                self._stop_file.parent.mkdir(parents=True, exist_ok=True)
+                self._stop_file.unlink(missing_ok=True)
         self._write(" ".join(command) + "\n")
         self._empty("Starting…")
         self.train_go.setEnabled(False)
@@ -969,8 +986,22 @@ class App(QMainWindow):
     def stop(self):
         self._pending_character = None
         if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-            self._write("\nstopped. Progress is saved when the selected trainer supports resume.")
+            if self._graceful_stop and self._stop_file:
+                if self._stop_pending:
+                    return
+                try:
+                    self._stop_file.parent.mkdir(parents=True, exist_ok=True)
+                    self._stop_file.write_text("export", encoding="utf-8")
+                except OSError as error:
+                    QMessageBox.critical(self, "Cannot request export", str(error))
+                    return
+                self._stop_pending = True
+                self.train_stop.setText("Saving .rtv…")
+                self.train_stop.setEnabled(False)
+                self._write("\nStop requested. Finishing the current batch and exporting a safe .rtv…")
+            else:
+                self.proc.terminate()
+                self._write("\nstopped.")
 
     # ---- events --------------------------------------------------------
 
@@ -1024,6 +1055,13 @@ class App(QMainWindow):
             self.train_go.setEnabled(True)
             self.stop_btn.setEnabled(False)
             self.train_stop.setEnabled(False)
+            self.train_stop.setText("Stop & Export .rtv")
+            if self._stop_file:
+                self._stop_file.unlink(missing_ok=True)
+            self._stop_file = None
+            self._graceful_stop = False
+            self._stop_pending = False
+            self.proc = None
             self.refresh()
             if self._pending_character:
                 name = self._pending_character
@@ -1046,6 +1084,10 @@ class App(QMainWindow):
             return
 
         kind = event.get("ev")
+        if kind == "stop_requested":
+            self._write(event.get("message", "Stop received. Exporting .rtv…"))
+            self._empty("Saving a valid .rtv…")
+            return
         if kind == "prepare_start":
             self._empty("Preparing lighting-neutral skin materials…")
             self._write("preparing the harvested skin materials before epoch 0...")
@@ -1149,7 +1191,9 @@ class App(QMainWindow):
         elif kind == "epoch_done":
             self._write(f"  epoch {event['epoch']} saved")
         elif kind == "finish" and "epochs" in event:
-            self._write(f"\ntraining done. Base written to {event['out']}")
+            self._write("\n" + event.get("message", f"training done: {event['out']}"))
+        elif kind == "saved":
+            self._write(f"checkpoint exported at step {event.get('step')}: {event.get('path')}")
         elif kind == "start" and "name" in event:
             self._write(
                 f"training character {event['name']}: {event['crops']} crops, "
@@ -1196,6 +1240,17 @@ class App(QMainWindow):
     def closeEvent(self, event):
         self._save()
         if self.proc and self.proc.poll() is None:
+            if self._graceful_stop:
+                answer = QMessageBox.question(
+                    self,
+                    "Training is active",
+                    "Export the current progress as a valid .rtv before closing?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    self.stop()
+                event.ignore()
+                return
             answer = QMessageBox.question(
                 self,
                 "Training is active",

@@ -718,7 +718,8 @@ class AlbedoCharGenerator(nn.Module):
                            0.08 * torch.tanh(y), -1.0, 1.0)
 
 
-def _save(path, G, ds, name, reference_input):
+def _save(path, G, ds, name, reference_input, *, training_info=None):
+    path = Path(path)
     ref = ds.reference_albedo_bgr
     bank = ds.material_bank or [{"passes": ds.reference_passes, "lm": ds.reference_lm,
                                  "yaw": 0.0, "mouth": 0.0, "eye": 0.0}]
@@ -745,6 +746,8 @@ def _save(path, G, ds, name, reference_input):
         "alignment": ALIGNMENT_ID, "detector": DETECTOR_ID,
         "colour": ds.colour_id, "anatomy": ANATOMY_ID,
     }
+    if training_info:
+        state["training"] = dict(training_info)
     if ds.reference_passes is not None:
         state["reference_passes"] = {
             k: torch.from_numpy(v.copy()) for k, v in ds.reference_passes.items()
@@ -765,7 +768,13 @@ def _save(path, G, ds, name, reference_input):
     source_rgb = ds.reference_albedo_bgr.astype(np.float32) / 255.0
     state["source_texture_f16"] = torch.from_numpy(
         np.ascontiguousarray(source_rgb.astype(np.float16)))
-    torch.save(state, path)
+    # Never write directly over a usable model.  A power loss or forced close
+    # may leave the temporary file incomplete, while the last valid .rtv stays
+    # untouched.  os.replace via Path.replace is atomic on the same drive.
+    partial = path.with_suffix(path.suffix + ".partial")
+    partial.unlink(missing_ok=True)
+    torch.save(state, partial)
+    partial.replace(path)
 
 
 def main() -> int:
@@ -780,6 +789,8 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=0)
     ap.add_argument("--preview-every", type=int, default=100)
     ap.add_argument("--max-steps", type=int, default=0)
+    ap.add_argument("--stop-file", default="",
+                    help="When this file appears, export a valid .rtv after the current batch and stop")
     ap.add_argument("--limit", type=int, default=0,
                     help="Evenly sampled crops for a quick validation; 0 uses all")
     a = ap.parse_args()
@@ -795,7 +806,12 @@ def main() -> int:
     opt = torch.optim.Adam(G.parameters(), 2e-4, betas=(0.5, 0.999))
     out_dir = Path(a.out); out_dir.mkdir(parents=True, exist_ok=True)
     rtv = out_dir / f"{name}.rtv"
+    stop_file = Path(a.stop_file) if a.stop_file else None
+    if stop_file:
+        stop_file.unlink(missing_ok=True)
     t0, step = time.time(), 0
+    stopped = False
+    completed_epochs = 0
     emit("start", name=name, model=PASS_MODEL_ID, passes=True, crops=len(ds),
          size=a.size, batch=batch, device=dev)
     for ep in range(a.epochs):
@@ -829,12 +845,32 @@ def main() -> int:
                     cv2.imwrite(str(preview), pv, [cv2.IMWRITE_JPEG_QUALITY, 92])
                     emit("preview", path=str(preview))
             step += 1
+            if stop_file and stop_file.exists():
+                stopped = True
+                emit("stop_requested", epoch=ep, step=step,
+                     message="Stop received. Exporting a safe .rtv now...")
+                break
             if a.max_steps and step >= a.max_steps:
                 break
+        if stopped:
+            break
+        completed_epochs = ep + 1
         if a.max_steps and step >= a.max_steps:
             break
-    _save(rtv, G, ds, name, ds.reference_albedo_bgr)
-    emit("finish", out=str(rtv), message=f"{name}.rtv lighting-neutral material training complete")
+    _save(rtv, G, ds, name, ds.reference_albedo_bgr,
+          training_info={"requested_epochs": int(a.epochs),
+                         "completed_epochs": int(completed_epochs),
+                         "steps": int(step), "stopped_early": bool(stopped)})
+    if stop_file:
+        stop_file.unlink(missing_ok=True)
+    if stopped:
+        emit("finish", out=str(rtv), stopped=True, steps=step,
+             epochs=completed_epochs,
+             message=f"{name}.rtv safely exported from current training progress")
+    else:
+        emit("finish", out=str(rtv), stopped=False, steps=step,
+             epochs=completed_epochs,
+             message=f"{name}.rtv lighting-neutral material training complete")
     return 0
 
 

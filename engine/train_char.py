@@ -352,6 +352,8 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--preview-every", type=int, default=100)
     ap.add_argument("--max-steps", type=int, default=0)
+    ap.add_argument("--stop-file", default="",
+                    help="When this file appears, export a valid .rtv after the current batch and stop")
     a = ap.parse_args()
 
     dev = ("cuda" if torch.cuda.is_available() else "cpu") if a.device == "auto" else a.device
@@ -379,7 +381,12 @@ def main() -> int:
 
     out_dir = Path(a.out); out_dir.mkdir(parents=True, exist_ok=True)
     rtv = out_dir / f"{name}.rtv"
+    stop_file = Path(a.stop_file) if a.stop_file else None
+    if stop_file:
+        stop_file.unlink(missing_ok=True)
     step, t0 = 0, time.time()
+    stopped = False
+    completed_epochs = 0
     for ep in range(a.epochs):
         for b in dl:
             g = b["geom"].to(dev); face = b["face"].to(dev); w = b["weight"].to(dev)
@@ -438,12 +445,28 @@ def main() -> int:
                 _save(rtv, G, name, a.size, len(ds), ds, reference_input)
                 emit("saved", step=step, path=str(rtv))
             step += 1
+            if stop_file and stop_file.exists():
+                stopped = True
+                emit("stop_requested", epoch=ep, step=step,
+                     message="Stop received. Exporting a safe .rtv now...")
+                break
             if a.max_steps and step >= a.max_steps:
                 break
+        if stopped:
+            break
+        completed_epochs = ep + 1
         if a.max_steps and step >= a.max_steps:
             break
-    _save(rtv, G, name, a.size, len(ds), ds, reference_input)
-    emit("finish", out=str(rtv), message=f"{name}.rtv trained ({len(ds)} crops) -> {rtv}")
+    _save(rtv, G, name, a.size, len(ds), ds, reference_input,
+          training_info={"requested_epochs": int(a.epochs),
+                         "completed_epochs": int(completed_epochs),
+                         "steps": int(step), "stopped_early": bool(stopped)})
+    if stop_file:
+        stop_file.unlink(missing_ok=True)
+    emit("finish", out=str(rtv), stopped=stopped, steps=step,
+         epochs=completed_epochs,
+         message=(f"{name}.rtv safely exported from current training progress"
+                  if stopped else f"{name}.rtv trained ({len(ds)} crops) -> {rtv}"))
     return 0
 
 
@@ -484,7 +507,8 @@ def _reference_bundle(ds, limit=8):
     return (torch.from_numpy(refs), torch.from_numpy(lms), _face_signature(refs))
 
 
-def _save(rtv, G, name, size, crops, ds=None, reference_input=None):
+def _save(rtv, G, name, size, crops, ds=None, reference_input=None, *, training_info=None):
+    rtv = Path(rtv)
     refs, ref_lms, signature = _reference_bundle(ds) if ds is not None else (None, None, None)
     state = {"rtv": 1, "kind": "generator", "char_model": CHAR_MODEL_ID, "name": name,
                 "character_label": name,
@@ -501,6 +525,8 @@ def _save(rtv, G, name, size, crops, ds=None, reference_input=None):
                              "source_texture_precision": "float16"},
                 "alignment": ALIGNMENT_ID, "detector": DETECTOR_ID,
                 "colour": COLOUR_ID, "anatomy": ANATOMY_ID}
+    if training_info:
+        state["training"] = dict(training_info)
     if refs is not None:
         state["references"] = refs
         state["reference_landmarks"] = ref_lms
@@ -518,7 +544,10 @@ def _save(rtv, G, name, size, crops, ds=None, reference_input=None):
         source_bgr = cv2.cvtColor(np.clip(source_rgb, 0.0, 1.0).astype(np.float32),
                                   cv2.COLOR_RGB2BGR)
         state["source_texture_f16"] = torch.from_numpy(source_bgr.astype(np.float16))
-    torch.save(state, rtv)
+    partial = rtv.with_suffix(rtv.suffix + ".partial")
+    partial.unlink(missing_ok=True)
+    torch.save(state, partial)
+    partial.replace(rtv)
 
 
 if __name__ == "__main__":

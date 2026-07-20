@@ -22,6 +22,10 @@ This repository contains the **trainer only**. It does not include harvested fac
 
 The installer creates a local `.venv`, installs the requirements, selects CUDA PyTorch when an NVIDIA GPU is detected, validates the Python files, and starts the trainer. The modern glass interface uses PyQt6 and does not require Tkinter.
 
+### Stop and export safely
+
+During character training, **Stop & Export .rtv** finishes the current batch and writes the model through an atomic temporary file. The existing valid `.rtv` is never overwritten by a partial save. The exported metadata records the completed steps and that training stopped early.
+
 ## Linux and BSD
 
 Open `INSTALL-LINUX-BSD.txt` and copy the command block for your operating system.
